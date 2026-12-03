@@ -1,5 +1,4 @@
-# Halacha City 3D
-
-A 3D game about halacha in everyday life.
+# HalachaCity
+Game about Halachos
 
 Play it: https://hertzkaklein.github.io/HalachaCity/
