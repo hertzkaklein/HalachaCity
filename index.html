@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Halacha City 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Frank+Ruhl+Libre:wght@700;900&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: open-world action, loud HUD, wholesome heart.
+   IDEA: a living 3D frum neighborhood you drive and walk through; every mission ends at a halacha checkpoint.
+   PICTURE: the city itself, rendered live in WebGL behind a chase camera.
+   COLOUR and TYPE: asphalt and sky, money green HUD in Anton, flame-orange markers; Frank Ruhl Libre for titles, Rubik for text.
+   LAYOUT: chapter menu with free roam, then a full stage with minimap, money, clock, phone texts, touch joystick. */
+:root{color-scheme:light dark;--bg:light-dark(#e8f3f0,#0b2423);--panel:light-dark(#ffffff,#123433);--ink:light-dark(#0c2b2a,#e9f5f2);--soft:light-dark(#4d6d6b,#9fbfba);--teal:#0f4c4a;--flame:#ff6a3d;--gold:#ffc23d;--ok:#1f9d6b;--bad:#d8384a;--line:light-dark(#cfe2dd,#1f4a48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Frank Ruhl Libre",Georgia,serif;line-height:1.05;text-wrap:balance;margin:0}
+button{font:inherit;cursor:pointer;color:inherit}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.band{padding:clamp(18px,3vw,36px) max(4vw,14px);max-width:1240px;margin:0 auto}
+header{background:#14191b;color:#fff}
+header .band{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font:400 clamp(40px,7vw,64px)/1 Anton,Impact,sans-serif;letter-spacing:1px}
+header h1 span{color:var(--flame)}
+header p{margin:8px 0 0;color:#c9d6d4;max-width:62ch}
+.chip{background:rgba(255,255,255,.12);border-radius:999px;padding:8px 14px;font-weight:700;white-space:nowrap}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.free{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;background:#1d2326;color:#fff;border-radius:20px;padding:20px 22px;margin-bottom:18px;border:0;width:100%;text-align:left}
+.free h3{font:400 30px/1 Anton,Impact,sans-serif;letter-spacing:.5px}
+.free p{margin:4px 0 0;color:#c9d6d4;max-width:60ch}
+.go{background:var(--flame);color:#fff;border-radius:999px;padding:8px 18px;font-weight:700;white-space:nowrap}
+.chs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:860px){.chs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.chs{grid-template-columns:minmax(0,1fr)}}
+.ch{position:relative;text-align:left;border:0;border-radius:18px;background:var(--panel);box-shadow:0 2px 0 var(--line),0 10px 28px rgba(0,0,0,.08);padding:18px 18px 16px 24px;display:flex;flex-direction:column;gap:4px;min-height:165px;overflow:hidden}
+.ch:disabled{cursor:not-allowed}
+.ch .n{font-size:13px;color:var(--soft);font-weight:500}
+.ch h3{font-size:24px}
+.ch .d{color:var(--soft);font-size:15px}
+.ch .foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:8px}
+.ch .go{padding:5px 14px;font-size:14px}
+.ch .b2{position:absolute;left:0;top:0;bottom:0;width:6px}
+.stars{color:var(--gold);font-size:20px;letter-spacing:2px}.stars i{color:var(--line);font-style:normal}
+.lock{position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 75%,transparent);display:grid;place-items:center;font-weight:700;color:var(--soft);text-align:center;padding:16px}
+.help{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:22px}
+.help div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:15px}
+.help b{display:block;font-size:17px}
+kbd{font:700 13px Rubik;background:var(--line);border-radius:5px;padding:1px 6px}
+.note{font-size:14px;color:var(--soft);margin-top:16px;max-width:75ch}
+/* game */
+#game{display:none}
+#game .band{padding-top:14px}
+.gbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.back{background:transparent;border:2px solid var(--line);border-radius:999px;padding:8px 14px;min-height:44px}
+.keys{color:var(--soft);font-size:14px}
+.stage{position:relative;height:clamp(440px,80vh,820px);border-radius:18px;overflow:hidden;background:#88b4d6;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.touch #game{position:fixed;inset:0;z-index:50;background:#000}
+body.touch #game .band{padding:0;max-width:none;height:100%}
+body.touch #game .gbar{display:none}
+body.touch .stage{height:100%;border-radius:0}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lbl{position:absolute;left:0;top:0;background:rgba(10,14,16,.78);color:#fff;font:700 13px Rubik,sans-serif;padding:3px 9px;border-radius:6px;white-space:nowrap;pointer-events:none;display:none}
+.hudR{position:absolute;right:14px;top:10px;text-align:right;pointer-events:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.money{font:400 clamp(28px,4vw,42px)/1 Anton,Impact,sans-serif;color:#9be28e;letter-spacing:1px;text-shadow:2px 2px 0 #0b1a0a,-1px -1px 0 #0b1a0a,1px -1px 0 #0b1a0a,-1px 1px 0 #0b1a0a}
+.clk{font:400 clamp(22px,3vw,30px)/1.1 Anton,Impact,sans-serif;color:#fff;text-shadow:2px 2px 0 #000}
+.clk.low{color:#ff5a5a}
+.hrt{font-size:22px;color:#ff4d5e;text-shadow:1px 1px 0 #000;letter-spacing:2px}.hrt i{color:rgba(255,255,255,.4);font-style:normal}
+.sub{font:500 14px Rubik,sans-serif;color:#fff;text-shadow:1px 1px 2px #000;white-space:nowrap}
+#mini{position:absolute;left:14px;bottom:14px;width:176px;height:176px;border-radius:50%;border:3px solid rgba(0,0,0,.65);box-shadow:0 4px 14px rgba(0,0,0,.4);pointer-events:none}
+body.touch #mini{left:10px;top:10px;bottom:auto;width:112px;height:112px}
+.phone{position:absolute;left:14px;top:12px;width:min(400px,calc(100% - 230px));background:#fff;color:#14201f;border-radius:14px;padding:9px 13px;box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:15px;pointer-events:none;display:flex;gap:10px;align-items:flex-start;transition:opacity .3s}
+body.touch .phone{left:132px;top:10px;width:auto;right:130px;font-size:13px;padding:7px 10px}
+@media(max-width:600px){body.touch .phone{left:10px;right:10px;top:130px}}
+.phone .av{flex:none;width:28px;height:28px;border-radius:50%;background:var(--flame);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.phone b{display:block;font-size:12px;color:#5b6b6a}
+.tb{position:absolute;right:14px;bottom:14px;display:flex;gap:8px}
+.tb button{background:rgba(15,20,22,.72);color:#fff;border:0;border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px;min-height:40px}
+body.touch .tb{right:auto;left:50%;transform:translateX(-50%);top:auto;bottom:auto;top:calc(100% - 52px)}
+body.touch .tb{top:auto;bottom:max(10px,env(safe-area-inset-bottom));left:50%}
+.hint{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);background:rgba(15,20,22,.82);color:#fff;font-weight:700;border-radius:12px;padding:8px 16px;pointer-events:none;display:none;white-space:nowrap}
+body.touch .hint{bottom:170px}
+.toast{position:absolute;left:50%;top:30%;transform:translateX(-50%);background:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:8px 18px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+.toast.ok{background:var(--ok)}
+.toast.on{opacity:1}
+.banner{position:absolute;left:0;right:0;top:36%;text-align:center;font:400 clamp(40px,8vw,84px)/1 Anton,Impact,sans-serif;color:var(--gold);text-shadow:3px 3px 0 #000,-1px -1px 0 #000;opacity:0;transform:scale(.85);transition:opacity .3s,transform .3s;pointer-events:none;letter-spacing:1px}
+.banner.on{opacity:1;transform:scale(1)}
+.banner.fail{color:#ff5a5a}
+.joy{position:absolute;left:18px;bottom:max(18px,env(safe-area-inset-bottom));width:136px;height:136px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);display:none;touch-action:none}
+.joy .kn{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.6)}
+.tbtns{position:absolute;right:16px;bottom:max(18px,env(safe-area-inset-bottom));display:none;flex-direction:column;gap:12px;align-items:flex-end}
+.tbtns button{width:76px;height:76px;border-radius:50%;border:0;background:rgba(20,24,26,.65);color:#fff;font:700 14px Rubik,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:none}
+.tbtns button.act{background:rgba(255,106,61,.9)}
+.tbtns button.on{filter:brightness(1.4)}
+body.touch .joy{display:block}body.touch .tbtns{display:flex}
+body.touch .tb{bottom:auto;top:max(10px,env(safe-area-inset-top));left:auto;right:10px;transform:none;flex-direction:column;align-items:flex-end}
+body.touch .hudR{top:auto;bottom:auto;right:auto;left:50%;transform:translateX(-50%);top:max(8px,env(safe-area-inset-top));align-items:center}
+@media(max-width:600px){body.touch .hudR{left:auto;right:10px;transform:none;top:max(8px,env(safe-area-inset-top));align-items:flex-end}body.touch .money{font-size:30px}body.touch .clk{font-size:22px}body.touch .hrt{font-size:18px}body.touch .sub{font-size:12px}body.touch .tb{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:max(22px,env(safe-area-inset-bottom));flex-direction:column;align-items:center}body.touch .tb button{padding:6px 12px;min-height:36px;font-size:13px}body.touch .phone{top:134px}}
+.ov{position:absolute;inset:0;background:rgba(10,16,18,.7);display:none;align-items:center;justify-content:center;padding:14px;overflow:auto}
+.ov.on{display:flex}
+.card{background:var(--panel);color:var(--ink);border-radius:22px;padding:clamp(18px,3vw,30px);width:min(720px,100%);max-height:100%;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.card .qn{color:var(--soft);font-weight:500;font-size:14px}
+.card h2{font-size:clamp(21px,3.2vw,30px);margin:6px 0 14px}
+.qt{height:10px;background:var(--line);border-radius:999px;overflow:hidden;margin:6px 0 14px}
+.qt div{height:100%;background:linear-gradient(90deg,var(--flame),var(--gold))}
+.opts{display:grid;gap:10px}
+.opt{text-align:left;border:2px solid var(--line);background:transparent;border-radius:14px;padding:11px 15px;min-height:50px;font-size:16px;display:flex;gap:12px;align-items:center}
+.opt:not(:disabled):hover{border-color:var(--flame)}
+.opt .k{flex:none;width:30px;height:30px;border-radius:50%;background:var(--line);display:grid;place-items:center;font-weight:700;font-size:14px}
+.opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}.opt.right .k{background:var(--ok);color:#fff}
+.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}.opt.wrong .k{background:var(--bad);color:#fff}
+.opt:disabled{cursor:default}
+.ex{margin-top:14px;border-radius:14px;padding:12px 16px;background:color-mix(in srgb,var(--teal) 12%,transparent)}
+.ex b{display:block;font-size:17px}.ex .src{font-size:14px;color:var(--soft);margin-top:4px}
+.btn{margin-top:14px;background:var(--flame);color:#fff;border:0;border-radius:999px;padding:12px 24px;font-weight:700;font-size:16px;min-height:48px}
+.btn2{margin-top:14px;border:2px solid var(--line);background:transparent;border-radius:999px;padding:10px 20px;font-weight:700;min-height:48px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.end{text-align:center}.end .big{font:400 clamp(44px,8vw,72px)/1 Anton,Impact,sans-serif;color:var(--ok)}
+.end .stars{font-size:36px}
+.review{text-align:left;margin-top:16px;display:grid;gap:8px;font-size:15px}.review div{border-left:4px solid var(--bad);padding:4px 10px}
+.nogl{position:absolute;inset:0;display:none;place-items:center;color:#fff;background:#222;text-align:center;padding:24px}
+</style>
+</head>
+<body>
+
+<section id="menu">
+  <header><div class="band">
+    <div><h1>HALACHA CITY <span>3D</span></h1>
+    <p>A 3D open-world neighborhood. Drive the minivan, walk the streets, dodge traffic and take missions by text. Every mission ends at a halacha checkpoint, and only the right answer gets you through.</p></div>
+    <div class="stats"><span class="chip" id="tot">0 / 18 stars</span><span class="chip" id="best">Best: $0</span></div>
+  </div></header>
+  <div class="band">
+    <button class="free" id="freeBtn"><div><h3>FREE ROAM</h3><p>Explore the whole city on foot or by van. Find people with a gold diamond over their head. They each have a halacha question, and a right answer pays cash. Collect the gold tzedakah coins too.</p></div><span class="go" id="frStat">Play</span></button>
+    <div class="chs" id="chs"></div>
+    <div class="help">
+      <div><b>Drive and walk</b><kbd>W A S D</kbd> or the arrow keys. <kbd>Space</kbd> drifts in the van or runs on foot. On a phone, use the joystick.</div>
+      <div><b>Get in and out</b>Press <kbd>E</kbd> next to your minivan. Only your own van, though. Taking someone else's car is gezel.</div>
+      <div><b>Missions</b>Follow the orange blip on the minimap to the glowing marker. Crashing or scaring people on the sidewalk costs you time.</div>
+      <div><b>Extras</b><kbd>R</kbd> turns the van radio on or off. <kbd>1</kbd>–<kbd>4</kbd> answer questions. On Shabbos the van stays locked.</div>
+    </div>
+    <p class="note">This game is for learning and review, not psak. Where minhagim differ, the answers follow common Ashkenazi practice and the explanation says so. For a real shaila, ask your Rav.</p>
+  </div>
+</section>
+
+<section id="game"><div class="band">
+  <div class="gbar"><button class="back" id="quit">← Menu</button><strong id="chName"></strong><span class="keys">WASD drive · Space drift/run · E get in/out · R radio</span></div>
+  <div class="stage" id="stage">
+    <canvas id="gl"></canvas>
+    <div id="labels"></div>
+    <canvas id="mini"></canvas>
+    <div class="phone" id="phone"><span class="av">✉</span><div><b id="from"></b><span id="msg"></span></div></div>
+    <div class="hudR"><div class="money" id="money">$0</div><div class="clk" id="clk"></div><div class="hrt" id="hrt"></div><div class="sub" id="sub"></div></div>
+    <div class="tb"><button id="radioB">Radio: off</button><button id="menuB">Menu</button></div>
+    <div class="hint" id="hint"></div>
+    <div class="toast" id="toast"></div>
+    <div class="banner" id="banner"></div>
+    <div class="joy" id="joy"><div class="kn" id="kn"></div></div>
+    <div class="tbtns"><button id="actB" class="act">Get in</button><button id="driftB">Drift</button></div>
+    <div class="ov" id="ov"><div class="card" id="card"></div></div>
+    <div class="nogl" id="nogl"><div><h2>3D isn't available on this device</h2><p>This game needs WebGL. Try updating your browser, or play it on another device.</p></div></div>
+  </div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+/* ================= HALACHA ================= */
+const Q={
+modeh:{q:"You just opened your eyes. Can you say Modeh Ani before washing negel vasser?",o:["Yes, because it has no name of Hashem in it","No, you have to wash first","Only after you get dressed","Only after Birchos HaShachar"],e:"Modeh Ani has no shem, so you say it the moment you wake up, even before washing.",s:"Mishnah Berurah 1:8"},
+negel:{q:"How do you pour negel vasser?",o:["Right, then left, alternating, three times on each hand","Three times right, then three times left","Once on each hand","Left first, then right"],e:"You pour on each hand in turn: right, left, right, left, right, left.",s:"Kitzur Shulchan Aruch 2:2"},
+cup:{q:"The washing cup is across the room. What's the ideal setup?",o:["Keep it next to your bed so you don't walk four amos before washing","Walking there is fine if you go quickly","Wash at the kitchen sink after breakfast","It doesn't matter"],e:"The custom is not to walk four amos before washing, so you keep the water within reach.",s:"Mishnah Berurah 1:2"},
+tefillin:{q:"You've put on the tefillin shel yad, and a friend asks you something. Can you answer before you put on the shel rosh?",o:["No, you don't talk between the shel yad and the shel rosh","Yes, if it's quick","Yes, if it's about davening","Only in Hebrew"],e:"You may not interrupt between the two, because they share one bracha.",s:"Shulchan Aruch OC 25:9"},
+asher:{q:"You used the bathroom in shul and washed your hands. What bracha do you say?",o:["Asher Yatzar","Al Netilas Yadayim","Shehakol","No bracha"],e:"You say Asher Yatzar every time you use the bathroom.",s:"Shulchan Aruch OC 7:1"},
+banana:{q:"You buy a banana and eat it in the parked van. What bracha do you make?",o:["Borei pri ha'adama","Borei pri ha'eitz","Shehakol","Mezonos"],e:"A banana plant isn't considered a tree for brachos, so the bracha is ha'adama.",s:"Shulchan Aruch OC 203:2"},
+oj:{q:"A bottle of orange juice?",o:["Shehakol","Borei pri ha'eitz","Borei pri ha'adama","Borei pri hagafen"],e:"Fruit juice is shehakol. Only wine and grape juice have their own bracha.",s:"Shulchan Aruch OC 202:8"},
+order:{q:"You want a cookie and an apple. Which bracha comes first?",o:["Mezonos","Ha'eitz","Whichever you like more","Shehakol"],e:"The order is Hamotzi, Mezonos, Hagafen, Ha'eitz, Ha'adama, Shehakol.",s:"Shulchan Aruch OC 211; Mishnah Berurah there"},
+michya:{q:"You ate a k'zayis of cake within the eating time. What's the bracha acharona?",o:["Al Hamichya","Borei Nefashos","Bircas Hamazon","None"],e:"A k'zayis of mezonos from the five grains gets Al Hamichya.",s:"Shulchan Aruch OC 208:2"},
+small:{q:"You want just a small roll, less than a k'beitzah. How do you wash?",o:["Wash without a bracha","Wash with a bracha as usual","No need to wash","Wash only one hand"],e:"You make the bracha on washing only when you eat at least a k'beitzah of bread.",s:"Mishnah Berurah 158:9"},
+six:{q:"The butcher offers you a free taste of salami. You'd planned a milk coffee soon. What's the most common Ashkenazi practice?",o:["After meat, wait six hours before dairy","Wait one hour","Rinse your mouth and go ahead","Wait until the next day"],e:"Most Ashkenazim wait six hours. Some communities keep one or three hours, so follow your family's minhag.",s:"Shulchan Aruch YD 89:1; Rema there"},
+fish:{q:"Can you serve fish and meat together on one plate?",o:["No. Keep them apart and eat or drink something in between","Yes, if it's kosher fish","Only on Shabbos","Only if the fish is cooked"],e:"Chazal forbade eating fish and meat together because of sakana, a health danger.",s:"Shulchan Aruch YD 116:2"},
+choc:{q:"You ate milk chocolate and supper is chicken. What do you need to do?",o:["Eat and drink something pareve, rinse your mouth, and wash your hands","Wait six hours","Nothing","Just say a bracha acharona"],e:"After regular dairy you clean your mouth and hands. Many also wait a little by custom. Aged hard cheese is different.",s:"Shulchan Aruch YD 89:2; Rema there"},
+spoon:{q:"Someone stirred the hot chicken soup with a dairy spoon. Now what?",o:["Ask a Rav. It depends on factors like whether the soup is 60 times the spoon and when the spoon was last used for hot dairy","Throw everything out","It's fine, it was a mistake","Just rinse the spoon"],e:"This is a real shaila. Set it aside and call your Rav before you throw anything out.",s:"Shulchan Aruch YD 94"},
+egg:{q:"You crack an egg and find a blood spot. What's the Ashkenazi custom?",o:["Throw out the whole egg","Remove the spot and use the rest","Use it if it's cooked","It doesn't matter"],e:"The Ashkenazi custom is to throw out the entire egg, which is why we check eggs.",s:"Rema YD 66:3"},
+shnayim:{q:"You're grabbing your Chumash with Targum from shul. What is shnayim mikra v'echad targum?",o:["Reading the week's parsha twice and Targum once","Reading the haftarah twice","Saying Shema twice","Two mishnayos and one Gemara"],e:"Every week you read the parsha twice and Targum once, ideally before the Shabbos day meal.",s:"Shulchan Aruch OC 285:1, 285:4"},
+oven:{q:"Your wife lit candles, then realized the oven is off. Can she turn it on?",o:["No. By lighting she accepted Shabbos","Yes, it's still before sunset","Yes, if she hurries","Only if she didn't say the bracha"],e:"A woman accepts Shabbos with her lighting unless she stipulated otherwise beforehand. Someone who hasn't accepted Shabbos may still do it before sunset.",s:"Shulchan Aruch OC 263:10; Mishnah Berurah there"},
+light:{q:"For licht bentching, what does the common Ashkenazi minhag do?",o:["Light first, cover the eyes, then make the bracha","Make the bracha, then light","Light with no bracha","Make the bracha after Kabbalas Shabbos"],e:"Since lighting accepts Shabbos, the custom is to light, cover the eyes, make the bracha, and then look.",s:"Rema OC 263:5"},
+eighteen:{q:"How many minutes before sunset do most communities outside Yerushalayim light?",o:["18 minutes","At sunset exactly","40 minutes everywhere","5 minutes"],e:"Eighteen minutes is the widespread minhag. Yerushalayim lights about 40 minutes before. Check your local luach.",s:"Widespread minhag; see Mishnah Berurah 261"},
+blech:{q:"On Shabbos you take the pot off the blech to serve. When may you put it back?",o:["When it's fully cooked, still warm, you kept holding it, and you planned to return it","Any time","Never","Only if it's still boiling"],e:"Returning food (chazara) is allowed only when all these conditions are met, onto a covered heat source.",s:"Shulchan Aruch OC 253:2; Rema there"},
+pen:{q:"In shul, a pen is lying on your seat. What can you do?",o:["Move it, since you need its place","Never touch it, it's muktzeh","Only move it with your elbow","Stand all of davening"],e:"Something used mainly for a forbidden melacha may be moved for its own permitted use or for its place, but not just to protect it.",s:"Shulchan Aruch OC 308:3"},
+tissue:{q:"You need a tissue in shul. What's the halacha?",o:["Use pre-cut tissues; don't tear paper to size","Tearing is fine","Tear it with your teeth","Use it only Friday night"],e:"Tearing to a measured size is a problem of mechatech, so prepare tissues before Shabbos.",s:"Based on Shulchan Aruch OC 340; poskim"},
+bones:{q:"At the Cohens' seudah, your fish has bones. How do you eat it without breaking borer?",o:["Take the fish away from the bones, by hand, to eat now","Pick the bones out with a fork","Pick the bones out and save the fish for later","You can't eat fish with bones on Shabbos"],e:"Borer is permitted when you take the food from the waste, by hand, for immediate use.",s:"Shulchan Aruch OC 319:1, 319:4; Mishnah Berurah"},
+letters:{q:"The cake says \"Mazel Tov\" in icing. How do you cut it?",o:["Between the letters, not through them","Anywhere","You can't eat it on Shabbos","Only if you baked it"],e:"Many poskim forbid breaking letters (mochek) on a cake. Cut around them.",s:"Rema OC 340:3; Mishnah Berurah 340:15"},
+dishes:{q:"After Shalosh Seudos, can you help wash the dishes so they're ready for Motzei Shabbos?",o:["No. You may wash only what's still needed for Shabbos","Yes, it's a mitzvah to help","Yes, without soap","Only if guests are coming"],e:"Washing dishes for after Shabbos is preparing from Shabbos for a weekday.",s:"Shulchan Aruch OC 323:6"},
+hamavdil:{q:"Shabbos is over. You want to turn on your phone's flashlight for the walk home, but you haven't made havdalah. What do you need first?",o:["Say \"Baruch hamavdil bein kodesh l'chol\" (or Ata Chonantanu in Maariv)","Nothing, Shabbos is over","Make full havdalah right there","Say Shehakol"],e:"Saying hamavdil permits melacha before havdalah over the cup.",s:"Shulchan Aruch OC 299:10"},
+yabneh:{q:"What's the order of havdalah?",o:["Wine, besamim, ner, havdalah","Ner, besamim, wine, havdalah","Besamim, ner, wine, havdalah","Havdalah, wine, ner, besamim"],e:"The order is remembered as YaBNeH: Yayin, Besamim, Ner, Havdalah.",s:"Shulchan Aruch OC 296:1"},
+snack:{q:"The kids want a snack before havdalah. Allowed?",o:["No, wait until after havdalah","Yes, Shabbos is over","Only fruit","Only if they're very hungry"],e:"You don't eat before havdalah. Ask your Rav about young children.",s:"Shulchan Aruch OC 299:1"},
+torch:{q:"What's the preferred havdalah candle?",o:["A torch with several wicks","One regular Shabbos candle","A flashlight","An electric bulb"],e:"The bracha says me'orei ha'eish, \"lights\" in the plural, so a torch of several wicks is preferred.",s:"Shulchan Aruch OC 298:2"},
+tuesday:{q:"At the pizza shop, a friend says he missed havdalah. Until when can he still make it?",o:["Until the end of Tuesday, without ner and besamim","Never","Until Monday morning","Only until midnight"],e:"Havdalah can be made through Tuesday, but the ner and besamim belong only to Motzei Shabbos.",s:"Shulchan Aruch OC 299:6"},
+mezuzah:{q:"Where does a mezuzah go on a doorway?",o:["On the right side as you walk in, in the upper third of the doorpost","On the left side","Anywhere on the door","In the middle of the door"],e:"The mezuzah goes on the right doorpost as you enter, at the start of the upper third.",s:"Shulchan Aruch YD 289:2"},
+lightning:{q:"You see lightning during a storm. What bracha do you say?",o:["Oseh ma'aseh bereishis","Shekocho u'gevuraso malei olam","Shehakol","Hatov v'hameitiv"],e:"Lightning gets oseh ma'aseh bereishis. Thunder gets shekocho u'gevuraso malei olam.",s:"Shulchan Aruch OC 227:1"},
+rainbow:{q:"You see a rainbow. What bracha do you say?",o:["Zocher habris","Oseh ma'aseh bereishis","Shehecheyanu","No bracha"],e:"On a rainbow you say zocher habris, ne'eman bivriso, v'kayam b'maamaro.",s:"Shulchan Aruch OC 229:1"},
+candy:{q:"What bracha do you make on a plain candy?",o:["Shehakol","Ha'adama","Mezonos","Ha'eitz"],e:"Candy made from sugar is shehakol.",s:"Shulchan Aruch OC 202:15"},
+lemon:{q:"On Shabbos, can you squeeze lemon straight onto your fish?",o:["Yes, squeezing directly onto solid food is allowed","No, squeezing is always forbidden","Only into water","Only before Shabbos"],e:"Squeezing a lemon directly onto solid food is permitted.",s:"Shulchan Aruch OC 320:6"},
+kiddush:{q:"Friday night kiddush has to be made where?",o:["In the place where you eat the meal","Anywhere in the house","Only in shul","Outside"],e:"Kiddush must be b'makom seudah, where you then eat the meal.",s:"Shulchan Aruch OC 273:1"},
+tzitzis:{q:"Before making the bracha on tzitzis in the morning, what should you do?",o:["Check that the strings are intact","Wash them","Count them twice","Nothing"],e:"You should check the tzitzis strings before making the bracha.",s:"Shulchan Aruch OC 8:9"},
+chazara:{q:"May you talk during chazaras hashatz?",o:["No. You should listen and answer amen","Yes, quietly","Only about Torah","Only after Kedusha"],e:"Talking during the chazan's repetition is forbidden. You should listen and answer amen.",s:"Shulchan Aruch OC 124:4, 124:7"},
+acharonim:{q:"What do you do right before bentching?",o:["Mayim acharonim","Say Hamotzi","Wash with a bracha","Nothing"],e:"Washing mayim acharonim before Birkas Hamazon is a chiyuv.",s:"Shulchan Aruch OC 181:1"},
+netilas:{q:"You washed for bread. What bracha do you say before drying your hands?",o:["Al netilas yadayim","Asher yatzar","Hamotzi","No bracha"],e:"You say al netilas yadayim after washing, before drying.",s:"Shulchan Aruch OC 158:11"}
+};
+const P={home:{n:"Home",i:0,j:0,c:[1,.42,.24],k:"house"},shul:{n:"Shul",i:3,j:2,c:[.86,.8,.66],k:"shul"},bakery:{n:"Bakery",i:5,j:0,c:[.79,.46,.18],k:"store"},grocery:{n:"Grocery",i:1,j:4,c:[.12,.62,.42],k:"store"},butcher:{n:"Butcher",i:4,j:4,c:[.76,.23,.29],k:"store"},friend:{n:"The Cohens",i:6,j:5,c:[.56,.36,.85],k:"house"},pizza:{n:"Pizza",i:3,j:5,c:[.95,.75,.18],k:"store"}};
+const CH=[
+{name:"Late for Shacharis",sub:"Sunday, 6:45 am",clock:100,qt:15,start:"home",mode:"foot",light:"dawn",stops:[
+ {p:"home",from:"Your alarm",msg:"Wake up! Get your morning right before you leave.",qs:["modeh","negel","cup"]},
+ {p:"shul",from:"Your chavrusa",msg:"Minyan's starting! Get in the van and drive to shul.",qs:["tefillin","asher"]}]},
+{name:"Breakfast Run",sub:"8:15 am",clock:110,qt:15,start:"shul",mode:"car",light:"day",stops:[
+ {p:"grocery",from:"Your wife",msg:"Can you grab bananas and juice at the grocery?",qs:["banana","oj"]},
+ {p:"bakery",from:"Your wife",msg:"Also pick up cake at the bakery. Guests are coming!",qs:["order","michya","small"]}]},
+{name:"Supper Rush",sub:"5:30 pm",clock:110,qt:15,start:"bakery",mode:"car",light:"evening",stops:[
+ {p:"butcher",from:"Your wife",msg:"Pick up the chicken at the butcher before they close.",qs:["six","fish"]},
+ {p:"home",from:"Your wife",msg:"Hurry home, supper's almost ready!",qs:["choc","spoon","egg"]}]},
+{name:"Erev Shabbos",sub:"Friday, 4:05 pm",clock:85,qt:14,start:"home",mode:"car",light:"sunset",stops:[
+ {p:"shul",from:"Yourself",msg:"You left your Chumash with Targum in shul. Get it before Shabbos!",qs:["shnayim"]},
+ {p:"home",from:"Your wife",msg:"18 minutes to licht bentching. Get home NOW.",qs:["oven","light","eighteen","blech"]}]},
+{name:"Shabbos Walk",sub:"Shabbos morning",clock:170,qt:15,start:"home",mode:"foot",lock:true,light:"shabbos",stops:[
+ {p:"shul",from:"Shabbos",msg:"No van today. Walk to shul for davening. Hold Space to hurry.",qs:["pen","tissue"]},
+ {p:"friend",from:"The Cohens",msg:"Good Shabbos! You're invited for the seudah.",qs:["bones","letters","dishes"]}]},
+{name:"Motzei Shabbos",sub:"Saturday night · boss round",clock:150,qt:10,start:"friend",mode:"foot",lockUntil:1,light:"night",stops:[
+ {p:"friend",from:"The clock",msg:"Shabbos is over. Before you turn anything on...",qs:["hamavdil"]},
+ {p:"home",from:"Your kids",msg:"Walk home, everyone's waiting for havdalah!",qs:["yabneh","torch","snack"]},
+ {p:"pizza",from:"Your kids",msg:"Pizza time! Take the van to the pizza shop.",qs:["tuesday"]}]}
+];
+const LIGHT={
+dawn:{sky:[.98,.8,.66],amb:.52,ls:.7,dir:[-.6,.45,-.5],ff:300,win:[1,1,1]},
+day:{sky:[.56,.76,.95],amb:.48,ls:.82,dir:[.45,.8,.35],ff:330,win:[1,1,1]},
+evening:{sky:[.96,.72,.55],amb:.46,ls:.7,dir:[.7,.45,.3],ff:300,win:[1.6,1.4,1]},
+sunset:{sky:[1,.56,.42],amb:.42,ls:.68,dir:[.8,.3,-.2],ff:280,win:[2.2,1.8,1.1]},
+shabbos:{sky:[.72,.85,.98],amb:.56,ls:.8,dir:[.3,.85,.4],ff:340,win:[1,1,1]},
+night:{sky:[.05,.07,.16],amb:.3,ls:.3,dir:[-.3,.7,.5],ff:230,win:[3,2.5,1.3]}};
+
+/* ================= SAVE ================= */
+let save={stars:[0,0,0,0,0,0],best:0,fr:{cash:0,done:[],coins:[]}};
+try{const s=JSON.parse(localStorage.getItem("halachaCity3d")||"null");if(s&&Array.isArray(s.stars)){save=s;save.fr=save.fr||{cash:0,done:[],coins:[]}}}catch(e){}
+const persist=()=>{try{localStorage.setItem("halachaCity3d",JSON.stringify(save))}catch(e){}};
+const unlocked=i=>i===0||save.stars[i-1]>0;
+const starStr=n=>"★".repeat(n)+`<i>${"★".repeat(3-n)}</i>`;
+const CHC=["#ff8a3d","#1f9d6b","#c23a4a","#ff6a3d","#ffc23d","#3c3a7a"];
+function drawMenu(){
+ $("chs").innerHTML=CH.map((c,i)=>{const u=unlocked(i);return `<button class="ch" data-i="${i}" ${u?"":"disabled"}><span class="b2" style="background:${CHC[i]}"></span><span class="n">Mission ${i+1} · ${c.sub}</span><h3>${c.name}</h3><span class="d">${c.stops.map(s=>P[s.p].n).join(" → ")}${c.lock?" · on foot":""}</span><div class="foot"><span class="stars">${starStr(save.stars[i])}</span>${u?`<span class="go">${save.stars[i]?"Replay":"Play"}</span>`:""}</div>${u?"":`<div class="lock">Finish Mission ${i} to unlock</div>`}</button>`}).join("");
+ $("tot").textContent=save.stars.reduce((a,b)=>a+b,0)+" / 18 stars";$("best").textContent="Best: $"+save.best.toLocaleString();
+ $("frStat").textContent=`${save.fr.done.length}/${GIVERS.length} questions · ${save.fr.coins.length}/${COINS.length} coins`;
+}
+
+/* ================= WORLD LAYOUT ================= */
+const CELL=60,R=14,BS=46,COLS=7,ROWS=6,W=COLS*CELL+R,H=ROWS*CELL+R;
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+for(const k in P){const p=P[k];p.x=R+p.i*CELL;p.z=R+p.j*CELL;p.mx=p.x+BS/2;p.mz=p.z+BS+R/2}
+const placeAt=(i,j)=>Object.values(P).find(p=>p.i===i&&p.j===j);
+const kindAt=(i,j)=>placeAt(i,j)?"place":(i===1&&j===1)||(i===5&&j===5)||(i===0&&j===3)?"park":(i>=3&&i<=5&&j>=1&&j<=3)?"down":"res";
+const nodeX=a=>R/2+a*CELL;
+
+/* ================= GL ================= */
+const cvs=$("gl");let gl=null;
+try{gl=cvs.getContext("webgl",{antialias:true})||cvs.getContext("experimental-webgl")}catch(e){}
+const VS=`attribute vec3 p,n,c;uniform mat4 PV,Mo;varying vec3 vc,vn;varying float vd;uniform vec3 Eye;
+void main(){vec4 w=Mo*vec4(p,1.);gl_Position=PV*w;vn=(Mo*vec4(n,0.)).xyz;vc=c;vd=distance(w.xyz,Eye);}`;
+const FS=`precision mediump float;varying vec3 vc,vn;varying float vd;uniform vec3 L,T,F;uniform float A,E,Amb,LS,FN,FF;
+void main(){vec3 col=vc*T;float d=max(dot(normalize(vn),L),0.);float up=max(normalize(vn).y,0.)*.12;vec3 lit=E>.5?col:col*(Amb+up+LS*d);float f=clamp((vd-FN)/(FF-FN),0.,1.);gl_FragColor=vec4(mix(lit,F,f*f),A);}`;
+let prog,loc={};
+function initGL(){
+ const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o};
+ prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+ for(const a of["p","n","c"]){loc[a]=gl.getAttribLocation(prog,a);gl.enableVertexAttribArray(loc[a])}
+ for(const u of["PV","Mo","Eye","L","T","F","A","E","Amb","LS","FN","FF"])loc[u]=gl.getUniformLocation(prog,u);
+ gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+}
+const mesh=(arr,dyn)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,arr instanceof Float32Array?arr:new Float32Array(arr),dyn?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);return{b,n:arr.length/9}};
+const ONE=[1,1,1];
+function draw(m,mo,T=ONE,A=1,E=0,n){if(!m.n&&!n)return;gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(loc.c,3,gl.FLOAT,false,36,24);
+ gl.uniformMatrix4fv(loc.Mo,false,mo);gl.uniform3fv(loc.T,T);gl.uniform1f(loc.A,A);gl.uniform1f(loc.E,E);gl.drawArrays(gl.TRIANGLES,0,n==null?m.n:n)}
+/* matrices (column-major) */
+function persp(f,a,n,fa){const t=1/Math.tan(f/2),m=new Float32Array(16);m[0]=t/a;m[5]=t;m[10]=(fa+n)/(n-fa);m[11]=-1;m[14]=2*fa*n/(n-fa);return m}
+function look(e,c){let zx=e[0]-c[0],zy=e[1]-c[1],zz=e[2]-c[2],l=Math.hypot(zx,zy,zz);zx/=l;zy/=l;zz/=l;let xx=zz,xy=0,xz=-zx;l=Math.hypot(xx,xz)||1;xx/=l;xz/=l;const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+ return new Float32Array([xx,yx,zx,0,xy,yy,zy,0,xz,yz,zz,0,-(xx*e[0]+xy*e[1]+xz*e[2]),-(yx*e[0]+yy*e[1]+yz*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1])}
+function mul(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s}return o}
+function trs(x,y,z,ry=0,rx=0,s=1){const cy=Math.cos(ry),sy=Math.sin(ry),cx=Math.cos(rx),sx=Math.sin(rx);return new Float32Array([cy*s,0,-sy*s,0,sy*sx*s,cx*s,cy*sx*s,0,sy*cx*s,-sx*s,cy*cx*s,0,x,y,z,1])}
+const ID=trs(0,0,0);
+
+/* ================= MESH BUILDER ================= */
+function MB(){const a=[];const push=(p,n,c)=>a.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2]);
+ const q=(p0,p1,p2,p3,n,c)=>{push(p0,n,c);push(p1,n,c);push(p2,n,c);push(p0,n,c);push(p2,n,c);push(p3,n,c)};
+ const tri=(p0,p1,p2,n,c)=>{push(p0,n,c);push(p1,n,c);push(p2,n,c)};
+ const nrm=(p0,p1,p2,ref)=>{const u=[p1[0]-p0[0],p1[1]-p0[1],p1[2]-p0[2]],v=[p2[0]-p0[0],p2[1]-p0[1],p2[2]-p0[2]];let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=Math.hypot(...n)||1;n=n.map(x=>x/l);const cc=[(p0[0]+p1[0]+p2[0])/3-ref[0],(p0[1]+p1[1]+p2[1])/3-ref[1],(p0[2]+p1[2]+p2[2])/3-ref[2]];if(n[0]*cc[0]+n[1]*cc[1]+n[2]*cc[2]<0)n=n.map(x=>-x);return n};
+ const box=(x,y,z,w,h,d,c)=>{const x0=x-w/2,x1=x+w/2,y0=y,y1=y+h,z0=z-d/2,z1=z+d/2;
+  q([x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1],[0,1,0],c);
+  q([x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1],[1,0,0],c);q([x0,y0,z0],[x0,y1,z0],[x0,y1,z1],[x0,y0,z1],[-1,0,0],c);
+  q([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1],c);q([x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[0,0,-1],c)};
+ const gable=(x,y,z,w,d,rh,c,wc)=>{const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,yr=y+rh,ref=[x,y,z];const A=[x0,y,z0],B=[x1,y,z0],C=[x1,yr,z],D=[x0,yr,z],E=[x0,y,z1],F=[x1,y,z1];
+  q(A,B,C,D,nrm(A,B,C,ref),c);q(E,F,C,D,nrm(E,F,C,ref),c);tri(A,E,D,[-1,0,0],wc);tri(B,F,C,[1,0,0],wc)};
+ const cyl=(x,y,z,r,h,c,seg=18)=>{for(let i=0;i<seg;i++){const a0=i/seg*6.2832,a1=(i+1)/seg*6.2832,am=(a0+a1)/2;const p0=[x+Math.cos(a0)*r,y,z+Math.sin(a0)*r],p1=[x+Math.cos(a1)*r,y,z+Math.sin(a1)*r];
+  q(p0,p1,[p1[0],y+h,p1[2]],[p0[0],y+h,p0[2]],[Math.cos(am),0,Math.sin(am)],c);tri([x,y+h,z],[p0[0],y+h,p0[2]],[p1[0],y+h,p1[2]],[0,1,0],c);tri([x,y,z],p0,p1,[0,-1,0],c)}};
+ const oct=(y,r,c)=>{const t=[0,y+r*1.4,0],b=[0,y-r*1.4,0],s=[[r,y,0],[0,y,r],[-r,y,0],[0,y,-r]];for(let i=0;i<4;i++){const p0=s[i],p1=s[(i+1)%4];tri(t,p0,p1,nrm(t,p0,p1,[0,y,0]),c);tri(b,p0,p1,nrm(b,p0,p1,[0,y,0]),c)}};
+ const flat=(x0,z0,x1,z1,y,c)=>q([x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1],[0,1,0],c);
+ return{a,box,gable,cyl,oct,q,tri,flat}}
+
+/* ================= BUILD CITY ================= */
+const obs=[];const addObs=(x,z,w,d)=>obs.push({x0:x-w/2,z0:z-d/2,x1:x+w/2,z1:z+d/2});
+const GS=30,grid=new Map();
+function indexObs(){for(const o of obs){for(let gx=Math.floor(o.x0/GS);gx<=Math.floor(o.x1/GS);gx++)for(let gz=Math.floor(o.z0/GS);gz<=Math.floor(o.z1/GS);gz++){const k=gx+","+gz;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(o)}}}
+const PALW=[[.95,.88,.78],[.84,.89,.95],[.96,.82,.8],[.86,.92,.8],[.92,.86,.95],[.98,.92,.7],[.9,.9,.88]];
+const ROOF=[[.55,.22,.18],[.3,.32,.38],[.42,.3,.22],[.2,.36,.4],[.5,.4,.35]];
+const C={asph:[.26,.27,.29],side:[.72,.72,.7],lawn:[.45,.66,.36],plaza:[.66,.64,.6],yel:[.98,.82,.3],wht:[.95,.95,.95],trunk:[.4,.28,.18],leaf:[.24,.5,.26],leaf2:[.3,.58,.28],win:[.28,.34,.44],door:[.35,.22,.14],glass:[.2,.3,.4],water:[.3,.55,.8],grassOut:[.36,.52,.3]};
+let cityM,glowM,winM;const lamps=[];const parked=[];
+function tree(m,x,z,s=1){m.box(x,0,z,.5*s,2.2*s,.5*s,C.trunk);m.box(x,1.8*s,z,2.6*s,1.6*s,2.6*s,rnd()>.5?C.leaf:C.leaf2);m.box(x,3.3*s,z,1.7*s,1.2*s,1.7*s,C.leaf2);addObs(x,z,.8,.8)}
+function buildCity(){
+ const m=MB(),g=MB(),w=MB();
+ m.flat(-400,-400,W+400,H+400,-.02,C.grassOut);m.flat(0,0,W,H,0,C.asph);
+ // lane markings + crosswalks
+ for(let a=0;a<=COLS;a++)for(let b=0;b<ROWS;b++){const x=nodeX(a),z0=nodeX(b)+R/2,z1=nodeX(b+1)-R/2;for(let z=z0+2;z<z1-2;z+=6)m.flat(x-.15,z,x+.15,z+3,.02,C.yel)}
+ for(let b=0;b<=ROWS;b++)for(let a=0;a<COLS;a++){const z=nodeX(b),x0=nodeX(a)+R/2,x1=nodeX(a+1)-R/2;for(let x=x0+2;x<x1-2;x+=6)m.flat(x,z-.15,x+3,z+.15,.02,C.yel)}
+ for(let a=0;a<=COLS;a++)for(let b=0;b<=ROWS;b++){const x=nodeX(a),z=nodeX(b);for(let k=-5;k<=5;k+=2){m.flat(x+k-.5,z-R/2-2.2,x+k+.5,z-R/2-.4,.025,C.wht);m.flat(x-R/2-2.2,z+k-.5,x-R/2-.4,z+k+.5,.025,C.wht)}
+  // lamp post at corner
+  const lx=x+R/2+1.2,lz=z+R/2+1.2;if(lx<W&&lz<H){m.box(lx,0,lz,.3,6,.3,[.2,.2,.22]);m.box(lx-1,5.8,lz-1,2.2,.2,.3,[.2,.2,.22]);g.box(lx-1.9,5.4,lz-1,.6,.4,.6,[1,.95,.7]);addObs(lx,lz,.5,.5);lamps.push([lx-1.9,lz-1])}}
+ for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){
+  const bx=R+i*CELL,bz=R+j*CELL,cx=bx+BS/2,cz=bz+BS/2,k=kindAt(i,j);
+  m.box(cx,0,cz,BS,.3,BS,C.side);
+  m.box(cx,0,cz,BS-6,.34,BS-6,k==="down"?C.plaza:C.lawn);
+  if(k==="res"){for(let a=0;a<2;a++)for(let b=0;b<2;b++){const hx=bx+12+a*22,hz=bz+12+b*22,hw=13,hd=11,hh=4.5+rnd()*2.5,wc=PALW[rnd()*PALW.length|0];
+    m.box(hx,.3,hz,hw,hh,hd,wc);m.gable(hx,.3+hh,hz,hw+1,hd+1,3.2,ROOF[rnd()*ROOF.length|0],wc);
+    const fz=b?hz+hd/2:hz-hd/2,s=b?1:-1;m.box(hx,.3,fz+s*.05,1.6,2.6,.12,C.door);w.box(hx-3.8,1.7+.3,fz+s*.05,1.8,1.3,.12,C.win);w.box(hx+3.8,1.7+.3,fz+s*.05,1.8,1.3,.12,C.win);
+    if(hh>5.5){w.box(hx-3.8,4.4,fz+s*.05,1.8,1.1,.12,C.win);w.box(hx+3.8,4.4,fz+s*.05,1.8,1.1,.12,C.win)}
+    addObs(hx,hz,hw,hd)}
+   tree(m,cx,cz,.8);tree(m,bx+4.5,bz+4.5,.7);tree(m,bx+BS-4.5,bz+BS-4.5,.7)}
+  else if(k==="park"){m.box(cx,0,cz,BS-6,.36,BS-6,[.42,.68,.34]);m.box(cx,.36,cz,16,.05,11,C.water);m.flat(bx+3,cz-1.2,bx+BS-3,cz+1.2,.4,C.side);m.flat(cx-1.2,bz+3,cx+1.2,bz+BS-3,.4,C.side);
+   for(let t=0;t<9;t++){const tx=bx+6+rnd()*(BS-12),tz=bz+6+rnd()*(BS-12);if(Math.abs(tx-cx)<10&&Math.abs(tz-cz)<8)continue;if(Math.abs(tx-cx)<2.5||Math.abs(tz-cz)<2.5)continue;tree(m,tx,tz,.9+rnd()*.4)}
+   m.box(cx+9,.3,cz+3,3,.5,.8,[.45,.3,.2]);m.box(cx-9,.3,cz-3,3,.5,.8,[.45,.3,.2])}
+  else if(k==="down"){for(let a=0;a<2;a++)for(let b=0;b<2;b++){if(rnd()<.15)continue;const tx=bx+12.5+a*21,tz=bz+12.5+b*21,tw=15+rnd()*3,th=14+(rnd()*rnd())*44,base=PALW[rnd()*PALW.length|0].map(v=>v*.85+.05);
+    for(let y=.3;y<th;y+=3.4){m.box(tx,y,tz,tw,1.6,tw,base);w.box(tx,y+1.6,tz,tw-.3,1.8,tw-.3,C.win)}
+    m.box(tx,th+.3,tz,tw+.4,.6,tw+.4,base.map(v=>v*.8));m.box(tx+2,th+.9,tz-2,3,1.5,3,[.5,.5,.52]);if(th>36)m.box(tx-3,th+.9,tz+3,.3,7,.3,[.4,.4,.42]);addObs(tx,tz,tw,tw)}}
+  else{const p=placeAt(i,j),pc=p.c;
+   if(p.k==="house"){m.box(cx,.3,cz,24,7,16,[.95,.92,.86]);m.gable(cx,7.3,cz,25,17,4.5,pc.map(v=>v*.8),[.95,.92,.86]);m.box(cx,.3,cz+8.06,2.2,3.2,.15,pc);
+    for(const dx of[-7,7]){w.box(cx+dx,2.4,cz+8.05,3,2,.15,C.win);w.box(cx+dx,5.2,cz+8.05,3,1.6,.15,C.win)}m.box(cx,.3,cz+10,6,.25,4,C.side);addObs(cx,cz,24,16);tree(m,bx+5,bz+BS-6,.8);tree(m,bx+BS-5,bz+BS-6,.8)}
+   else if(p.k==="shul"){m.box(cx,.3,cz-1,30,13,24,pc);m.box(cx,13.3,cz-1,31,.8,25,pc.map(v=>v*.85));for(let s=0;s<4;s++){const r=10-s*2.3;m.box(cx,14.1+s*1.4,cz-1,r,1.4,r,s===3?[.95,.78,.3]:[.55,.66,.72])}
+    for(let d=-12;d<=12;d+=4)w.box(cx+d,3,cz+11.05,1.6,7.5,.15,[.3,.4,.7]);m.box(cx,.3,cz+12.2,10,.6,2.4,C.side);m.box(cx,.3,cz+11.1,3.4,5,.2,C.door);
+    g.box(cx,10.2,cz+11.2,2.4,2.4,.12,[.35,.55,.95]);addObs(cx,cz-1,30,24)}
+   else{m.box(cx,.3,cz-2,32,9,20,pc.map(v=>v*.55+.35));m.box(cx,9.3,cz-2,33,.7,21,pc.map(v=>v*.6));w.box(cx,.6,cz+8.05,24,4.2,.15,C.glass);m.box(cx+13,.3,cz+8.06,2.6,4,.15,C.door);
+    for(let s=0;s<8;s++)m.box(cx-14+s*4+2,5.2,cz+9.6,4,.25,3.2,s%2?C.wht:pc);g.box(cx,6.6,cz+8.12,14,1.8,.12,pc);addObs(cx,cz-2,32,20)}}
+ }
+ // parked cars
+ const spots=[[1,0,0.4],[2,3,0.6],[4,1,0.3],[6,2,0.7],[0,5,0.5],[5,6,0.4],[3,4,0.7],[1,6,0.3],[6,4,0.5],[4,3,0.25]];
+ for(const[a,b,t] of spots){const vert=(a+b)%2===0;const x=vert?nodeX(a)+5.3:nodeX(a)+R/2+(CELL-R)*t,z=vert?nodeX(b)+R/2+(CELL-R)*t:nodeX(b)+5.3;
+  parked.push({x,z,h:vert?0:Math.PI/2,col:[[.8,.15,.15],[.15,.3,.75],[.9,.9,.92],[.15,.15,.16],[.85,.7,.2]][parked.length%5]});addObs(x,z,vert?2.3:4.8,vert?4.8:2.3)}
+ indexObs();
+ cityM=mesh(m.a);glowM=mesh(g.a);winM=mesh(w.a);
+}
+/* ---------- dynamic meshes ---------- */
+let carM,vanM,manM,womanMs,legM,markM,coinM,diaM,arrowM,skidM;
+function buildModels(){
+ const W1=[.92,.92,.92],G=[.08,.1,.13],K=[.05,.05,.05],HL=[1,.96,.8],TL=[.85,.1,.1];
+ let m=MB();m.box(0,.35,0,2,.75,4.5,W1);m.box(0,1.1,-.25,1.8,.6,2.3,G);m.box(0,1.68,-.25,1.84,.1,2.2,W1);for(const sx of[-1,1])for(const sz of[-1,1])m.box(sx*1.02,0,sz*1.4,.32,.72,.75,K);
+ for(const sx of[-1,1]){m.box(sx*.62,.62,2.26,.42,.2,.05,HL);m.box(sx*.62,.62,-2.26,.42,.2,.05,TL)}carM=mesh(m.a);
+ m=MB();m.box(0,.35,0,2.15,.9,5,W1);m.box(0,1.25,-.15,2.02,.85,4.3,G);m.box(0,2.08,-.15,2.08,.12,4.3,W1);m.box(0,1.25,2.1,2.04,.4,.25,W1);for(const sx of[-1,1])for(const sz of[-1,1])m.box(sx*1.1,0,sz*1.6,.34,.76,.8,K);
+ for(const sx of[-1,1]){m.box(sx*.7,.7,2.51,.45,.22,.05,HL);m.box(sx*.75,.75,-2.51,.35,.3,.05,TL)}vanM=mesh(m.a);
+ const SK=[.93,.76,.62],BL=[.07,.07,.08];
+ m=MB();m.box(0,.9,0,.62,.7,.34,BL);m.box(0,1.22,.172,.16,.36,.02,[.96,.96,.96]);for(const s of[-1,1])m.box(s*.38,.95,0,.14,.62,.2,BL);m.box(0,1.6,0,.32,.32,.32,SK);m.box(0,1.55,.11,.3,.16,.12,[.25,.18,.12]);m.box(0,1.92,0,.64,.04,.64,[.02,.02,.02]);m.box(0,1.94,0,.36,.28,.36,[.04,.04,.04]);manM=mesh(m.a);
+ womanMs=[[.25,.32,.55],[.5,.25,.35],[.3,.42,.36]].map(cc=>{const m=MB();m.box(0,.45,0,.62,.55,.44,cc.map(v=>v*.7));m.box(0,.9,0,.56,.68,.32,cc);for(const s of[-1,1])m.box(s*.35,.95,0,.13,.6,.18,cc);m.box(0,1.6,0,.3,.3,.3,SK);m.box(0,1.74,-.02,.36,.24,.38,[.85,.82,.78]);return mesh(m.a)});
+ m=MB();m.box(0,-.9,0,.2,.9,.24,[.1,.1,.12]);legM=mesh(m.a);
+ m=MB();m.cyl(0,0,0,3.2,7,[1,.42,.24],24);markM=mesh(m.a);
+ m=MB();m.cyl(0,-.09,0,.75,.18,[1,.8,.2],16);coinM=mesh(m.a);
+ m=MB();m.oct(0,.45,[1,.82,.2]);diaM=mesh(m.a);
+ m=MB();m.tri([0,0,1.6],[-1,0,-.8],[0,0,-.3],[0,1,0],[1,.42,.24]);m.tri([0,0,1.6],[0,0,-.3],[1,0,-.8],[0,1,0],[1,.42,.24]);arrowM=mesh(m.a);
+ skidM=mesh(new Float32Array(SKMAX*54),true);
+}
+const SKMAX=500;const skidArr=new Float32Array(SKMAX*54);let skidN=0,skidDirty=false;
+function addSkid(x,z,h){const i=skidN%SKMAX;const fx=Math.sin(h),fz=Math.cos(h),rx=-fz,rz=fx;const L=.5,Wd=.16,y=.03;
+ const p=[[x-fx*L-rx*Wd,z-fz*L-rz*Wd],[x+fx*L-rx*Wd,z+fz*L-rz*Wd],[x+fx*L+rx*Wd,z+fz*L+rz*Wd],[x-fx*L+rx*Wd,z-fz*L+rz*Wd]];
+ const ord=[0,1,2,0,2,3];let o=i*54;for(const k of ord){skidArr.set([p[k][0],y,p[k][1],0,1,0,.08,.08,.08],o);o+=9}skidN++;skidDirty=true}
+
+/* ================= ENTITIES ================= */
+const GIVERS=[],COINS=[];
+(function(){let s2=seed;seed=77;
+ const blocks=[[0,1],[2,0],[2,2],[4,0],[6,0],[0,4],[2,4],[5,4],[6,3],[1,5],[4,5],[6,1]];
+ blocks.forEach(([i,j],n)=>{const bx=R+i*CELL,bz=R+j*CELL;const side=n%4;const t=.3+rnd()*.4;let x,z,h;
+  if(side===0){x=bx+BS*t;z=bz+BS-1.4;h=0}else if(side===1){x=bx+BS-1.4;z=bz+BS*t;h=Math.PI/2}else if(side===2){x=bx+BS*t;z=bz+1.4;h=Math.PI}else{x=bx+1.4;z=bz+BS*t;h=-Math.PI/2}
+  GIVERS.push({x,z,h})});
+ for(let n=0;n<16;n++){const vert=rnd()<.5,a=rnd()*(vert?COLS+1:ROWS+1)|0,b=rnd()*(vert?ROWS:COLS)|0,t=.2+rnd()*.6;
+  COINS.push(vert?{x:nodeX(a)+(rnd()<.5?-3.5:3.5),z:nodeX(b)+R/2+(CELL-R)*t}:{x:nodeX(b)+R/2+(CELL-R)*t,z:nodeX(a)+(rnd()<.5?-3.5:3.5)})}
+ seed=s2})();
+
+/* ================= INPUT ================= */
+const keys={up:0,down:0,left:0,right:0,sp:0};const KM={ArrowUp:"up",KeyW:"up",ArrowDown:"down",KeyS:"down",ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",Space:"sp",ShiftLeft:"sp"};
+let joy={x:0,y:0,id:null};
+document.addEventListener("keydown",e=>{if(!S)return;if(KM[e.code]){keys[KM[e.code]]=1;if(S.state==="play")e.preventDefault()}
+ if(S.state==="play"){if(e.code==="KeyE"||e.code==="Enter"){e.preventDefault();action()}if(e.code==="KeyR")toggleRadio()}
+ if(S.state==="q"&&!S.answered){const k="1234".indexOf(e.key);if(k>=0)answer(k)}});
+document.addEventListener("keyup",e=>{if(KM[e.code])keys[KM[e.code]]=0});
+{const J=$("joy"),kn=$("kn");const upd=e=>{const r=J.getBoundingClientRect();let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);const l=Math.hypot(dx,dy),mx=r.width/2-14;if(l>mx){dx*=mx/l;dy*=mx/l}joy.x=dx/mx;joy.y=dy/mx;kn.style.transform=`translate(${dx}px,${dy}px)`};
+ J.addEventListener("pointerdown",e=>{e.preventDefault();joy.id=e.pointerId;try{J.setPointerCapture(e.pointerId)}catch(x){}upd(e)});
+ J.addEventListener("pointermove",e=>{if(e.pointerId===joy.id)upd(e)});
+ const end=e=>{if(e.pointerId!==joy.id)return;joy.id=null;joy.x=joy.y=0;kn.style.transform=""};J.addEventListener("pointerup",end);J.addEventListener("pointercancel",end);J.addEventListener("lostpointercapture",end)}
+{const b=$("driftB");b.addEventListener("pointerdown",e=>{e.preventDefault();keys.sp=1;b.classList.add("on")});for(const ev of["pointerup","pointercancel","pointerleave"])b.addEventListener(ev,()=>{keys.sp=0;b.classList.remove("on")});
+ $("actB").addEventListener("pointerdown",e=>{e.preventDefault();if(S&&S.state==="play")action()})}
+try{if(matchMedia("(pointer:coarse)").matches||navigator.maxTouchPoints>0)document.body.classList.add("touch")}catch(e){}
+document.addEventListener("contextmenu",e=>{if(e.target.closest&&e.target.closest(".stage"))e.preventDefault()});
+
+/* ================= AUDIO ================= */
+let ac=null,eng=null,engG=null,radioOn=false,radioT=0,radioStep=0;
+function audio(){try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();eng=ac.createOscillator();eng.type="sawtooth";const f=ac.createBiquadFilter();f.type="lowpass";f.frequency.value=380;engG=ac.createGain();engG.gain.value=0;eng.connect(f).connect(engG).connect(ac.destination);eng.start()}if(ac.state==="suspended")ac.resume()}catch(e){}}
+const beep=(f,d,t="sine",w=0,v=.12)=>{if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime+w);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+w+d);o.connect(g).connect(ac.destination);o.start(ac.currentTime+w);o.stop(ac.currentTime+w+d+.05)}catch(e){}};
+const sGood=()=>{beep(660,.12,"triangle");beep(990,.18,"triangle",.1)},sBad=()=>beep(180,.35,"sawtooth"),sHonk=()=>{beep(392,.16,"square",0,.07);beep(392,.2,"square",.2,.07)},sCoin=()=>{beep(988,.08,"square",0,.06);beep(1319,.2,"square",.07,.06)},sWin=()=>[523,659,784,1047,1319].forEach((f,i)=>beep(f,.25,"triangle",i*.12)),sThud=()=>beep(70,.25,"triangle",0,.2);
+// original freylach-style tune, A freygish
+const NT={A3:220,Bb3:233.1,Cs4:277.2,D4:293.7,E4:329.6,F4:349.2,G4:392,A4:440,Bb4:466.2,Cs5:554.4,D5:587.3};
+const MEL=["A3","Cs4","D4","E4","F4","E4","D4","Cs4","D4","E4","F4","G4","A4","G4","F4","E4","A4","Bb4","A4","G4","F4","E4","D4","E4","Cs4","D4","E4","D4","Cs4","Bb3","A3","A3"];
+function radioTick(){if(!ac||!radioOn||!S||S.mode!=="car"||S.state!=="play")return;while(radioT<ac.currentTime+.3){const n=MEL[radioStep%MEL.length],t=radioT-ac.currentTime;beep(NT[n]*2,.16,"square",Math.max(0,t),.035);if(radioStep%2===0)beep(radioStep%8<4?110:146.8,.18,"triangle",Math.max(0,t),.07);radioT+=.17;radioStep++}}
+function toggleRadio(){audio();radioOn=!radioOn;$("radioB").textContent="Radio: "+(radioOn?"on":"off");if(ac)radioT=ac.currentTime;toast(radioOn?"Radio on":"Radio off",true)}
+$("radioB").addEventListener("click",toggleRadio);
+
+/* ================= GAME STATE ================= */
+let S=null,raf=0,last=0;
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function initTraffic(n){const T=[];const cols=[[.8,.15,.15],[.95,.8,.2],[.2,.45,.85],[.92,.92,.94],[.5,.3,.7],[.2,.6,.35],[.9,.5,.2],[.55,.55,.58],[.12,.12,.13]];
+ for(let k=0;k<n;k++){const a=rnd()*(COLS+1)|0,b=rnd()*(ROWS+1)|0;const nb=nbrs(a,b);const [a1,b1]=nb[rnd()*nb.length|0];T.push({a0:a,b0:b,a1,b1,t:rnd(),sp:9+rnd()*5,v:10,col:cols[k%cols.length],x:nodeX(a),z:nodeX(b),h:0,van:k%5===0})}return T}
+function nbrs(a,b){const r=[];if(a>0)r.push([a-1,b]);if(a<COLS)r.push([a+1,b]);if(b>0)r.push([a,b-1]);if(b<ROWS)r.push([a,b+1]);return r}
+function initPeds(n,shab){const Pd=[];for(let k=0;k<n;k++){const i=rnd()*COLS|0,j=rnd()*ROWS|0;Pd.push({i,j,s:rnd()*184,sp:(1.2+rnd()*.8)*(rnd()<.5?1:-1),man:shab?rnd()<.6:rnd()<.5,wm:k%3,off:0,cd:0,ph:rnd()*6,x:0,z:0,h:0})}return Pd}
+function pedPos(p){const bx=R+p.i*CELL,bz=R+p.j*CELL,inset=1.4+p.off,w=BS-2*inset,L=4*w;let s=((p.s%L)+L)%L;let x,z,h;const dir=p.sp>0?1:-1;
+ if(s<w){x=bx+inset+s;z=bz+inset;h=dir>0?Math.PI/2:-Math.PI/2}else if(s<2*w){x=bx+inset+w;z=bz+inset+(s-w);h=dir>0?0:Math.PI}else if(s<3*w){x=bx+inset+w-(s-2*w);z=bz+inset+w;h=dir>0?-Math.PI/2:Math.PI/2}else{x=bx+inset;z=bz+inset+w-(s-3*w);h=dir>0?Math.PI:0}
+ p.x=x;p.z=z;p.h=h}
+
+function start(ci){
+ audio();const free=ci<0;const C=free?{name:"Free Roam",mode:"foot",start:"home",light:"day",stops:[]}:CH[ci];seed=1234+ci*7;
+ const sp=P[C.start];const L=LIGHT[C.light];
+ S={ci,free,C,L,stop:0,hearts:3,cash:free?save.fr.cash:0,combo:0,right:0,total:free?0:C.stops.reduce((a,s)=>a+s.qs.length,0),missed:[],clock:free?0:C.clock,state:"play",
+  mode:C.mode,van:{x:0,z:0,h:0,vf:0,vr:0},foot:{x:0,z:0,h:0,ph:0,mv:0},cam:null,bumpCD:0,pedCD:0,t:0,
+  traffic:C.light==="shabbos"?[]:initTraffic(free?18:14),peds:initPeds(C.light==="shabbos"?30:22,C.light==="shabbos"),coinsGot:new Set(save.fr.coins),giversDone:new Set(save.fr.done),freeQ:null};
+ const home=P.home;
+ if(C.mode==="car"){S.van={x:sp.mx,z:sp.mz-3.5,h:Math.PI/2,vf:0,vr:0}}
+ else{S.van={x:home.mx-6,z:home.mz-3.5,h:Math.PI/2,vf:0,vr:0};S.foot={x:sp.mx,z:sp.mz-R/2-1.2,h:0,ph:0,mv:0}}
+ if(C.start==="home"&&C.mode==="foot"){S.foot.x=home.mx+2;S.foot.z=home.z+BS-2}
+ {const nx=free?null:C.stops.find(st=>st.p!==C.start);const tx=nx?P[nx.p].mx:W/2,tz=nx?P[nx.p].mz:H/2;S.foot.h=Math.atan2(tx-S.foot.x,tz-S.foot.z);if(C.mode==="car")S.van.h=tx>=S.van.x?Math.PI/2:-Math.PI/2}
+ skidN=0;skidArr.fill(0);skidDirty=true;
+ $("menu").style.display="none";$("game").style.display="block";$("chName").textContent=free?"Free Roam":`Mission ${ci+1}: ${C.name}`;$("ov").classList.remove("on");$("banner").className="banner";
+ $("clk").style.display=free?"none":"block";$("hrt").style.display=free?"none":"block";
+ resize();setMsg();if(!document.body.classList.contains("touch"))window.scrollTo(0,$("game").offsetTop-8);
+ if(!free&&C.stops[0].p===C.start)setTimeout(()=>{if(S&&S.state==="play"&&S.stop===0)arrive()},700);
+ cancelAnimationFrame(raf);last=performance.now();raf=requestAnimationFrame(loop);
+}
+let msgT=0;function setMsg(){$("phone").style.opacity=1;clearTimeout(msgT);msgT=setTimeout(()=>{$("phone").style.opacity=0},9000);if(S.free){$("from").textContent="Free Roam";$("msg").textContent="Find the people with gold diamonds over their heads. Each one has a halacha question.";return}const s=S.C.stops[S.stop];$("from").textContent=s.from;$("msg").textContent=s.msg}
+let toastT=0;function toast(t,ok){const el=$("toast");el.textContent=t;el.className="toast on"+(ok?" ok":"");clearTimeout(toastT);toastT=setTimeout(()=>el.className="toast",1400)}
+function banner(t,fail){const b=$("banner");b.textContent=t;b.className="banner on"+(fail?" fail":"")}
+const locked=()=>S.C.lock||(S.C.lockUntil!=null&&S.stop<S.C.lockUntil);
+function pPos(){return S.mode==="car"?S.van:S.foot}
+function action(){
+ if(S.mode==="car"){if(Math.abs(S.van.vf)>4){toast("Slow down to get out");return}const v=S.van;const lx=Math.cos(v.h),lz=-Math.sin(v.h);let x=v.x+lx*2.6,z=v.z+lz*2.6;if(blocked(x,z,.5)){x=v.x-lx*2.6;z=v.z-lz*2.6}S.foot={x,z,h:v.h,ph:0,mv:0};S.mode="foot";S.van.vf=S.van.vr=0;return}
+ const f=S.foot,dv=Math.hypot(S.van.x-f.x,S.van.z-f.z);
+ if(dv<4.5){if(locked()){toast(S.C.lock?"It's Shabbos! The van stays parked.":"Make havdalah (or say hamavdil) first!");return}S.mode="car";return}
+ for(const c of parked)if(Math.hypot(c.x-f.x,c.z-f.z)<4){toast("That's not your car. Gezel is assur!");return}
+ for(const c of S.traffic)if(Math.hypot(c.x-f.x,c.z-f.z)<4){toast("That's not your car. Gezel is assur!");return}
+}
+function blocked(x,z,r){if(x<r||z<r||x>W-r||z>H-r)return true;const gx=Math.floor(x/GS),gz=Math.floor(z/GS);for(let a=gx-1;a<=gx+1;a++)for(let b=gz-1;b<=gz+1;b++){const L=grid.get(a+","+b);if(!L)continue;for(const o of L){const cx=Math.max(o.x0,Math.min(x,o.x1)),cz=Math.max(o.z0,Math.min(z,o.z1));if((x-cx)**2+(z-cz)**2<r*r)return true}}return false}
+function resolve(o,r){let hit=null;o.x=Math.max(r,Math.min(W-r,o.x));o.z=Math.max(r,Math.min(H-r,o.z));const gx=Math.floor(o.x/GS),gz=Math.floor(o.z/GS),seen=new Set();
+ for(let a=gx-1;a<=gx+1;a++)for(let b=gz-1;b<=gz+1;b++){const L=grid.get(a+","+b);if(!L)continue;for(const ob of L){if(seen.has(ob))continue;seen.add(ob);const cx=Math.max(ob.x0,Math.min(o.x,ob.x1)),cz=Math.max(ob.z0,Math.min(o.z,ob.z1));let dx=o.x-cx,dz=o.z-cz;const d2=dx*dx+dz*dz;
+  if(d2<r*r){let nx,nz;if(d2>1e-6){const d=Math.sqrt(d2);nx=dx/d;nz=dz/d;o.x+=nx*(r-d);o.z+=nz*(r-d)}else{const pen=[o.x-ob.x0,ob.x1-o.x,o.z-ob.z0,ob.z1-o.z],m=Math.min(...pen),k=pen.indexOf(m);nx=k===0?-1:k===1?1:0;nz=k===2?-1:k===3?1:0;o.x+=nx*(m+r);o.z+=nz*(m+r)}hit={nx,nz}}}}
+ return hit}
+
+/* ---------- update ---------- */
+function update(dt){
+ S.t+=dt;const inp={steer:(keys.left-keys.right)-joy.x,fwd:keys.up?1:joy.y<-.2?Math.min(1,-joy.y*1.3):0,back:keys.down?1:joy.y>.25?Math.min(1,joy.y*1.3):0,sp:keys.sp};
+ inp.steer=Math.max(-1,Math.min(1,inp.steer));
+ const v=S.van;
+ if(S.mode==="car"){
+  const sp=Math.abs(v.vf);
+  if(inp.fwd)v.vf+=(v.vf<0?40:24)*inp.fwd*dt;
+  if(inp.back){if(v.vf>.5)v.vf-=42*inp.back*dt;else v.vf-=14*inp.back*dt}
+  if(!inp.fwd&&!inp.back)v.vf-=Math.sign(v.vf)*Math.min(Math.abs(v.vf),7*dt);
+  v.vf-=v.vf*.25*dt;v.vf=Math.max(-11,Math.min(40,v.vf));
+  const turn=2.3*(1-.45*Math.min(1,sp/40))*(inp.sp?1.35:1);v.h+=inp.steer*turn*dt*Math.max(-1,Math.min(1,v.vf/7));
+  if(inp.sp&&sp>8)v.vr+=inp.steer*-sp*.9*dt;
+  v.vr*=Math.exp(-(inp.sp?1.3:7.5)*dt);if(inp.sp&&sp>6)v.vf-=Math.sign(v.vf)*6*dt;
+  const fx=Math.sin(v.h),fz=Math.cos(v.h),rx=-fz,rz=fx;
+  v.x+=(fx*v.vf+rx*v.vr)*dt;v.z+=(fz*v.vf+rz*v.vr)*dt;
+  const hit=resolve(v,2.1);if(hit){const vx=fx*v.vf+rx*v.vr,vz=fz*v.vf+rz*v.vr,dn=vx*hit.nx+vz*hit.nz;if(dn<0){const nvx=vx-1.5*dn*hit.nx,nvz=vz-1.5*dn*hit.nz;v.vf=(nvx*fx+nvz*fz)*.55;v.vr=(nvx*rx+nvz*rz)*.55;if(-dn>9){sThud();S.shake=.3}}}
+  if((Math.abs(v.vr)>3.5&&sp>7)||(inp.back&&v.vf>12)){for(const s of[-1,1])addSkid(v.x-fx*1.6+rx*s*.95,v.z-fz*1.6+rz*s*.95,v.h)}
+ }else{
+  const f=S.foot,run=inp.sp?1.75:1;f.h+=inp.steer*2.8*dt;const mv=(inp.fwd-inp.back*.6);f.mv=mv;if(mv){f.x+=Math.sin(f.h)*mv*5.2*run*dt;f.z+=Math.cos(f.h)*mv*5.2*run*dt;f.ph+=dt*9*run*Math.sign(mv)}resolve(f,.45);
+  const dv=Math.hypot(v.x-f.x,v.z-f.z);let hint="";if(dv<4.5)hint=locked()?"":(document.body.classList.contains("touch")?"Tap Get in":"Press E to get in");$("hint").textContent=hint;$("hint").style.display=hint?"block":"none";
+ }
+ if(S.mode==="car")$("hint").style.display="none";
+ $("actB").textContent=S.mode==="car"?"Get out":"Get in";$("driftB").textContent=S.mode==="car"?"Drift":"Run";
+ // traffic
+ const pp=pPos();
+ for(const c of S.traffic){const x0=nodeX(c.a0),z0=nodeX(c.b0),x1=nodeX(c.a1),z1=nodeX(c.b1);const fx=Math.sign(x1-x0),fz=Math.sign(z1-z0);
+  let target=c.sp;for(const o of S.traffic){if(o===c)continue;const dx=o.x-c.x,dz=o.z-c.z,ahead=dx*fx+dz*fz,lat=Math.abs(dx*fz-dz*fx);if(ahead>0&&ahead<9&&lat<2.6)target=Math.min(target,Math.max(0,(ahead-4.5)*2))}
+  {const dx=pp.x-c.x,dz=pp.z-c.z,ahead=dx*fx+dz*fz,lat=Math.abs(dx*fz-dz*fx);if(ahead>0&&ahead<10&&lat<2.8)target=Math.min(target,Math.max(0,(ahead-4.5)*2))}
+  c.v+=(target-c.v)*Math.min(1,dt*3);c.t+=c.v*dt/CELL;
+  if(c.t>=1){c.t-=1;const nb=nbrs(c.a1,c.b1).filter(([a,b])=>!(a===c.a0&&b===c.b0));const[a2,b2]=nb[Math.random()*nb.length|0];c.a0=c.a1;c.b0=c.b1;c.a1=a2;c.b1=b2;continue}
+  const tx=x0+(x1-x0)*c.t+(-fz)*3.5,tz=z0+(z1-z0)*c.t+(fx)*3.5,th=Math.atan2(fx,fz);const k=1-Math.exp(-7*dt);c.x+=(tx-c.x)*k;c.z+=(tz-c.z)*k;let dh=th-c.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));c.h+=dh*Math.min(1,dt*6);
+  if(S.mode==="car"&&S.bumpCD<=0&&(c.x-v.x)**2+(c.z-v.z)**2<3.4*3.4){S.bumpCD=1.2;const nx=v.x-c.x,nz=v.z-c.z,l=Math.hypot(nx,nz)||1;v.x+=nx/l*1.2;v.z+=nz/l*1.2;v.vf*=-.3;S.shake=.35;sHonk();sThud();penalty("Crash!",5,100)}}
+ // peds
+ for(const p of S.peds){p.s+=p.sp*dt;p.ph+=dt*6;if(p.off>0)p.off=Math.max(0,p.off-dt*1.2);p.cd-=dt;pedPos(p);
+  if(S.mode==="car"&&Math.abs(v.vf)>3&&p.cd<=0&&(p.x-v.x)**2+(p.z-v.z)**2<4.2*4.2){p.off=3.2;p.cd=3;pedPos(p);if(S.pedCD<=0){S.pedCD=1.5;penalty("Watch out for people!",3,50)}}}
+ S.bumpCD-=dt;S.pedCD-=dt;if(S.shake)S.shake=Math.max(0,S.shake-dt);
+ // targets
+ if(S.free){for(let i=0;i<COINS.length;i++){if(S.coinsGot.has(i))continue;const c=COINS[i];if((c.x-pp.x)**2+(c.z-pp.z)**2<(S.mode==="car"?9:4)){S.coinsGot.add(i);save.fr.coins=[...S.coinsGot];S.cash+=250;save.fr.cash=S.cash;persist();sCoin();toast("+$250 tzedakah coin",true)}}
+  for(let i=0;i<GIVERS.length;i++){if(S.giversDone.has(i))continue;const g=GIVERS[i];if((g.x-pp.x)**2+(g.z-pp.z)**2<(S.mode==="car"?36:7)){if(S.mode==="car"&&Math.abs(v.vf)>6)continue;S.freeQ=i;arrive();break}}}
+ else{const T=P[S.C.stops[S.stop].p];if((pp.x-T.mx)**2+(pp.z-(T.mz-(S.mode==="foot"?R/2-1:0)))**2<6.5*6.5||(pp.x-T.mx)**2+(pp.z-T.mz)**2<6.5*6.5)arrive();
+  S.clock-=dt;if(S.clock<=0){S.clock=0;finish(false,"Out of time!")}}
+ // audio
+ if(engG&&ac){const on=S.mode==="car"&&S.state==="play";engG.gain.setTargetAtTime(on?.045:0,ac.currentTime,.1);eng.frequency.setTargetAtTime(38+Math.abs(v.vf)*2.4+(keys.up||joy.y<-.2?8:0),ac.currentTime,.08)}
+ radioTick();
+}
+function penalty(t,sec,usd){if(S.free){S.cash=Math.max(0,S.cash-usd);save.fr.cash=S.cash;persist();toast(`${t} −$${usd}`)}else{S.clock=Math.max(0,S.clock-sec);toast(`${t} −${sec} seconds`)}}
+
+/* ---------- render ---------- */
+let VW=1,VH=1,DPR=1;
+function resize(){if(!gl)return;DPR=Math.min(document.body.classList.contains("touch")?1.5:2,window.devicePixelRatio||1);const r=$("stage").getBoundingClientRect();VW=Math.max(1,r.width);VH=Math.max(1,r.height);cvs.width=VW*DPR|0;cvs.height=VH*DPR|0;const m=$("mini"),mr=m.getBoundingClientRect();m.width=mr.width*DPR|0;m.height=mr.height*DPR|0}
+const ro=new ResizeObserver(resize);ro.observe($("stage"));
+const labels={};for(const k in P){const d=document.createElement("div");d.className="lbl";d.textContent=P[k].n;$("labels").appendChild(d);labels[k]=d}
+function render(dt=1/60){
+ const L=S.L,v=S.van,pp=pPos(),car=S.mode==="car";
+ gl.viewport(0,0,cvs.width,cvs.height);gl.clearColor(L.sky[0],L.sky[1],L.sky[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ // camera
+ const port=VH>VW*1.1,h=car?v.h:S.foot.h,back=(car?11+Math.min(5,Math.abs(v.vf)*.12):6.5)*(port?1.35:1),up=(car?5.2:3.2)*(port?1.2:1);
+ const want=[pp.x-Math.sin(h)*back,up,pp.z-Math.cos(h)*back];
+ if(!S.cam)S.cam={e:want.slice(),c:[pp.x,1.5,pp.z]};const k=1-Math.exp(-(car?7:7)*dt);
+ for(let i=0;i<3;i++)S.cam.e[i]+=(want[i]-S.cam.e[i])*k;
+ const lookAt=[pp.x+Math.sin(h)*(car?5:2),car?1.6:1.4,pp.z+Math.cos(h)*(car?5:2)];for(let i=0;i<3;i++)S.cam.c[i]+=(lookAt[i]-S.cam.c[i])*Math.min(1,k*2);
+ const e=S.cam.e.slice();if(S.shake){e[0]+=(Math.random()-.5)*S.shake;e[1]+=(Math.random()-.5)*S.shake}
+ const Pm=persp((car?62:58)*(port?1.25:1)*Math.PI/180,VW/VH,.3,600),Vm=look(e,S.cam.c),PV=mul(Pm,Vm);
+ gl.uniformMatrix4fv(loc.PV,false,PV);gl.uniform3fv(loc.Eye,e);const ld=L.dir,ll=Math.hypot(...ld);gl.uniform3fv(loc.L,ld.map(x=>x/ll));gl.uniform3fv(loc.F,L.sky);
+ gl.uniform1f(loc.Amb,L.amb);gl.uniform1f(loc.LS,L.ls);gl.uniform1f(loc.FN,L.ff*.35);gl.uniform1f(loc.FF,L.ff);
+ draw(cityM,ID);draw(winM,ID,L.win,1,1);draw(glowM,ID,S.C.light==="night"?[1.2,1.15,1]:[.85,.85,.8],1,1);
+ const night=S.C.light==="night"||S.C.light==="sunset";
+ for(const c of parked)draw(carM,trs(c.x,0,c.z,c.h),c.col);
+ for(const c of S.traffic)draw(c.van?vanM:carM,trs(c.x,0,c.z,c.h),c.col);
+ draw(vanM,trs(v.x,0,v.z,v.h),[.17,.7,.64]);
+ const person=(m,x,z,hh,ph,moving,T)=>{const base=trs(x,0,z,hh);const sw=moving?Math.sin(ph)*.6:0;draw(m,base,T);draw(legM,mul(base,trs(-.15,.9,0,0,sw)));draw(legM,mul(base,trs(.15,.9,0,0,-sw)))};
+ for(const p of S.peds)person(p.man?manM:womanMs[p.wm],p.x,p.z,p.h,p.ph,true);
+ if(!car)person(manM,S.foot.x,S.foot.z,S.foot.h,S.foot.ph,!!S.foot.mv);
+ if(S.free){for(let i=0;i<GIVERS.length;i++){const g=GIVERS[i];person(manM,g.x,g.z,g.h,0,false);if(!S.giversDone.has(i))draw(diaM,trs(g.x,2.8+Math.sin(S.t*2.5+i)*.18,g.z,S.t*2),ONE,1,1)}
+  for(let i=0;i<COINS.length;i++){if(S.coinsGot.has(i))continue;const c=COINS[i];draw(coinM,trs(c.x,1.3+Math.sin(S.t*3+i)*.2,c.z,S.t*3,Math.PI/2),ONE,1,1)}}
+ // skids + markers (transparent)
+ gl.enable(gl.BLEND);gl.depthMask(false);
+ if(skidN){gl.bindBuffer(gl.ARRAY_BUFFER,skidM.b);if(skidDirty){gl.bufferSubData(gl.ARRAY_BUFFER,0,skidArr);skidDirty=false}draw(skidM,ID,ONE,.55,0,Math.min(skidN,SKMAX)*6)}
+ let T=null;if(!S.free){T=P[S.C.stops[S.stop].p];draw(markM,trs(T.mx,0,T.mz,0,0,1+Math.sin(S.t*4)*.05),ONE,.32,1)}
+ gl.depthMask(true);gl.disable(gl.BLEND);
+ if(T){const dist=Math.hypot(T.mx-pp.x,T.mz-pp.z);if(dist>14){const a=Math.atan2(T.mx-pp.x,T.mz-pp.z);draw(arrowM,trs(pp.x,car?3.4:2.7,pp.z,a,0,car?1:.55),ONE,1,1)}}
+ // labels
+ for(const kk in P){const p=P[kk],el=labels[kk];const y=p.k==="shul"?21:p.k==="house"?13.5:11.5;const X=p.x+BS/2,Z=p.z+BS/2;const cx=PV[0]*X+PV[4]*y+PV[8]*Z+PV[12],cy=PV[1]*X+PV[5]*y+PV[9]*Z+PV[13],cw=PV[3]*X+PV[7]*y+PV[11]*Z+PV[15];const d=Math.hypot(X-pp.x,Z-pp.z);
+  if(cw>.5&&d<170){const sx=(cx/cw*.5+.5)*VW,sy=(1-(cy/cw*.5+.5))*VH;if(sx>-80&&sx<VW+80&&sy>-30&&sy<VH+30){el.style.display="block";el.style.transform=`translate(${sx|0}px,${sy|0}px) translate(-50%,-100%)`;el.style.opacity=d>120?(170-d)/50:1;el.style.background=T&&p===T?"rgba(255,106,61,.92)":"rgba(10,14,16,.78)";continue}}el.style.display="none"}
+ drawMini(T);
+ // hud
+ $("money").textContent="$"+S.cash.toLocaleString();
+ if(!S.free){const sec=Math.ceil(S.clock);$("clk").textContent=`${sec/60|0}:${String(sec%60).padStart(2,"0")}`;$("clk").classList.toggle("low",S.clock<15);$("hrt").innerHTML="♥".repeat(S.hearts)+`<i>${"♥".repeat(3-S.hearts)}</i>`;
+  const d=T?Math.hypot(T.mx-pp.x,T.mz-pp.z):0;$("sub").textContent=`${T.n} · ${Math.round(d)} m${S.combo>1?` · streak ×${Math.min(4,S.combo)}`:""}`}
+ else $("sub").textContent=`Questions ${S.giversDone.size}/${GIVERS.length} · Coins ${S.coinsGot.size}/${COINS.length}`;
+}
+function drawMini(T){
+ const m=$("mini"),x=m.getContext("2d"),Wd=m.width,Hd=m.height,cx=Wd/2,cy=Hd/2,pp=pPos(),h=S.mode==="car"?S.van.h:S.foot.h,s=(Wd/170)*.62;
+ const a=-Math.cos(h)*s,b=-Math.sin(h)*s,c=Math.sin(h)*s,d=-Math.cos(h)*s;const tf=(X,Z)=>[a*(X-pp.x)+c*(Z-pp.z)+cx,b*(X-pp.x)+d*(Z-pp.z)+cy];
+ x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,Wd,Hd);x.save();x.beginPath();x.arc(cx,cy,Wd/2,0,7);x.clip();
+ x.fillStyle="#585d62";x.fillRect(0,0,Wd,Hd);
+ x.setTransform(a,b,c,d,cx-(a*pp.x+c*pp.z),cy-(b*pp.x+d*pp.z));
+ x.fillStyle="#2f5a32";x.fillRect(-400,-400,W+800,H+800);x.fillStyle="#585d62";x.fillRect(0,0,W,H);
+ for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){const k=kindAt(i,j),p=placeAt(i,j);x.fillStyle=p?`rgb(${p.c.map(v=>v*255|0)})`:k==="park"?"#5d9b4f":k==="down"?"#9aa0a6":"#b9c7ae";x.fillRect(R+i*CELL,R+j*CELL,BS,BS)}
+ x.setTransform(1,0,0,1,0,0);
+ const dot=(X,Z,col,r)=>{const[q,w]=tf(X,Z);x.fillStyle=col;x.beginPath();x.arc(q,w,r*DPR,0,7);x.fill()};
+ for(const t of S.traffic)dot(t.x,t.z,"#eee",1.6);
+ if(S.free){GIVERS.forEach((g,i)=>{if(!S.giversDone.has(i))dot(g.x,g.z,"#ffc23d",3.6)});COINS.forEach((c,i)=>{if(!S.coinsGot.has(i))dot(c.x,c.z,"#fff0a0",2)})}
+ if(S.mode==="foot")dot(S.van.x,S.van.z,"#2bb3a3",3.4);
+ if(T){let[q,w]=tf(T.mx,T.mz);const dx=q-cx,dy=w-cy,l=Math.hypot(dx,dy),mx=Wd/2-7*DPR;if(l>mx){q=cx+dx/l*mx;w=cy+dy/l*mx}x.fillStyle="#ff6a3d";x.strokeStyle="#fff";x.lineWidth=2*DPR;x.beginPath();x.arc(q,w,6*DPR,0,7);x.fill();x.stroke()}
+ x.restore();
+ x.fillStyle="#fff";x.strokeStyle="#000";x.lineWidth=1.5*DPR;x.beginPath();x.moveTo(cx,cy-8*DPR);x.lineTo(cx-5.5*DPR,cy+6*DPR);x.lineTo(cx,cy+3*DPR);x.lineTo(cx+5.5*DPR,cy+6*DPR);x.closePath();x.fill();x.stroke();
+ const[nq,nw]=(()=>{const vx=c*-1,vy=d*-1,l=Math.hypot(vx,vy);return[cx+vx/l*(Wd/2-9*DPR),cy+vy/l*(Hd/2-9*DPR)]})();x.font=`700 ${11*DPR}px Rubik,sans-serif`;x.textAlign="center";x.textBaseline="middle";x.fillStyle="#000";x.beginPath();x.arc(nq,nw,7*DPR,0,7);x.fill();x.fillStyle="#fff";x.fillText("N",nq,nw+.5);
+}
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(!S)return;if(S.state==="play")update(dt);if(S.state==="q")tickQ(t);if(S.state!=="menu")render(dt||1/60);raf=requestAnimationFrame(loop)}
+
+/* ================= QUESTIONS ================= */
+function arrive(){if(S.state!=="play")return;S.state="q";S.qi=0;S.van.vf=S.van.vr=0;for(const k in keys)keys[k]=0;if(engG)engG.gain.setTargetAtTime(0,ac.currentTime,.05);beep(880,.15,"triangle");ask()}
+function curQs(){if(S.free){if(!S.freeKey){const pool=Object.keys(Q);S.freeKey=pool[Math.random()*pool.length|0]}return[S.freeKey]}return S.C.stops[S.stop].qs}
+function ask(){
+ const qs=curQs(),Qd=Q[qs[S.qi]];S.cur=Qd;S.opts=shuffle(Qd.o);S.answered=false;S.qt0=performance.now();S.qtl=S.free?20:S.C.qt;
+ const where=S.free?"Someone on the street asks you":`${P[S.C.stops[S.stop].p].n} · question ${S.qi+1} of ${qs.length}`;
+ $("card").innerHTML=`<div class="qn">${where}</div><h2>${Qd.q}</h2><div class="qt"><div id="qbar" style="width:100%"></div></div>
+ <div class="opts">${S.opts.map((o,k)=>`<button class="opt" data-k="${k}"><span class="k">${k+1}</span><span>${o}</span></button>`).join("")}</div><div id="exw"></div>`;
+ $("ov").classList.add("on");
+}
+function tickQ(t){if(S.answered)return;const left=S.qtl-(t-S.qt0)/1000;const b=$("qbar");if(b)b.style.width=Math.max(0,left/S.qtl*100)+"%";if(left<=0)answer(-1)}
+function answer(k){
+ if(S.answered)return;S.answered=true;const Qd=S.cur,ci=S.opts.indexOf(Qd.o[0]),ok=k===ci,secs=(performance.now()-S.qt0)/1000;
+ document.querySelectorAll(".opt").forEach((b,j)=>{b.disabled=true;if(j===ci)b.classList.add("right");else if(j===k)b.classList.add("wrong")});
+ let label;
+ if(S.free){if(ok){const pay=200+Math.round(Math.max(0,S.qtl-secs)/S.qtl*300);S.cash+=pay;S.giversDone.add(S.freeQ);save.fr.done=[...S.giversDone];save.fr.cash=S.cash;persist();sGood()}else sBad();label=ok?"Back to the street →":"I'll come back later →"}
+ else{if(ok){S.combo++;S.right++;S.cash+=Math.round((100+Math.max(0,S.qtl-secs)/S.qtl*100)*Math.min(4,S.combo));sGood()}else{S.combo=0;S.hearts--;S.missed.push(Qd);sBad()}
+  const qs=curQs(),lastQ=S.qi===qs.length-1,lastStop=S.stop===S.C.stops.length-1;label=S.hearts<=0?"See results":lastQ?(lastStop?"Finish mission":"Next stop →"):"Next question →"}
+ $("exw").innerHTML=`<div class="ex"><b>${ok?"Correct!":k===-1?"Time's up!":"Not quite."}</b>${ok&&S.free?`You earned cash. `:""}${Qd.e}<div class="src">Source: ${Qd.s}</div></div><button class="btn" id="nx">${label}</button>`;
+ $("nx").focus();
+}
+function resume(){$("ov").classList.remove("on");S.state="play";last=performance.now()}
+function next(){
+ if(S.free){const g=GIVERS[S.freeQ];S.freeKey=null;const pp=pPos();if(S.mode==="foot"){const dx=pp.x-g.x,dz=pp.z-g.z,l=Math.hypot(dx,dz)||1;pp.x=g.x+dx/l*3.2;pp.z=g.z+dz/l*3.2}else{const dx=pp.x-g.x,dz=pp.z-g.z,l=Math.hypot(dx,dz)||1;pp.x=g.x+dx/l*7;pp.z=g.z+dz/l*7;resolve(pp,2.1)}
+  resume();if(S.giversDone.size===GIVERS.length){banner("CITY COMPLETE!");setTimeout(()=>$("banner").className="banner",2500)}return}
+ if(S.hearts<=0)return finish(false,"Out of hearts");
+ const s=S.C.stops[S.stop];
+ if(S.qi<s.qs.length-1){S.qi++;return ask()}
+ if(S.stop<S.C.stops.length-1){S.stop++;resume();setMsg();toast("Stop complete! New text message",true);sCoin();if(S.C.stops[S.stop].p===s.p)setTimeout(arrive,300);return}
+ finish(true);
+}
+function finish(pass,why){
+ S.state="end";if(engG)engG.gain.setTargetAtTime(0,ac.currentTime,.05);const wrong=S.total-S.right,frac=S.clock/S.C.clock;
+ let st=0,bonus=0;if(pass){st=wrong===0&&frac>.3?3:wrong<=1?2:1;bonus=Math.round(S.clock)*20;S.cash+=bonus}
+ const was=unlocked(S.ci+1);if(st>save.stars[S.ci])save.stars[S.ci]=st;if(S.cash>save.best)save.best=S.cash;persist();
+ banner(pass?"MISSION COMPLETE":"MISSION FAILED",!pass);if(pass)sWin();else sBad();
+ setTimeout(()=>{if(!S||S.state!=="end")return;$("banner").className="banner";
+ const hasNext=S.ci<CH.length-1;
+ $("card").innerHTML=`<div class="end"><h2>${pass?(hasNext?"Mission complete!":"You conquered Halacha City!"):why}</h2><div class="stars">${starStr(st)}</div><div class="big">$${S.cash.toLocaleString()}</div>
+ <div>${S.right} of ${S.total} correct${pass?` · time bonus $${bonus.toLocaleString()}`:""}</div>
+ <p>${pass?(hasNext&&!was?`<strong>Mission ${S.ci+2}: ${CH[S.ci+1].name}</strong> is unlocked.`:st<3?"No mistakes with time to spare earns 3 stars.":"Perfect run!"):"Know the halachos and beat the clock to open the next mission."}</p>
+ <div class="row">${pass&&hasNext?`<button class="btn" id="gonext">Next mission →</button>`:""}<button class="btn2" id="again">Retry</button><button class="btn2" id="tomenu">Menu</button></div>
+ ${S.missed.length?`<div class="review"><strong>Review what you missed:</strong>${S.missed.map(q=>`<div><b>${q.q}</b><br>${q.o[0]}. <span style="color:var(--soft)">${q.s}</span></div>`).join("")}</div>`:""}</div>`;
+ $("ov").classList.add("on")},1600);
+}
+function toMenu(){cancelAnimationFrame(raf);if(engG)engG.gain.setTargetAtTime(0,ac.currentTime,.05);S=null;$("game").style.display="none";$("menu").style.display="block";for(const k in labels)labels[k].style.display="none";drawMenu();window.scrollTo(0,0)}
+
+$("chs").addEventListener("click",e=>{const b=e.target.closest(".ch");if(b&&!b.disabled)start(+b.dataset.i)});
+$("freeBtn").addEventListener("click",()=>start(-1));
+$("card").addEventListener("click",e=>{const o=e.target.closest(".opt");if(o&&!o.disabled)return answer(+o.dataset.k);const id=e.target.id;
+ if(id==="nx")return next();if(id==="again")return start(S.ci);if(id==="gonext")return start(S.ci+1);if(id==="tomenu")return toMenu()});
+$("quit").addEventListener("click",toMenu);$("menuB").addEventListener("click",toMenu);
+
+if(!gl){drawMenu();for(const b of document.querySelectorAll(".ch,.free"))b.addEventListener("click",()=>{$("nogl").style.display="grid"},true)}
+else{try{initGL();buildCity();buildModels()}catch(err){gl=null;$("nogl").style.display="grid";console.error(err)}drawMenu()}
+}
+</script>
+</body>
+</html>
